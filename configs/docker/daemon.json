@@ -1,0 +1,148 @@
+# Secure Docker Daemon Configuration
+# Version: 1.0
+# Author: kubegrind
+# Description: Production-ready Docker daemon configuration with security hardening
+
+# This configuration provides a secure baseline for Docker CE/EE 18.06+
+# Place this file at /etc/docker/daemon.json
+# Restart Docker daemon after making changes: systemctl restart docker
+
+{
+  "authorization-plugins": [],
+  "data-root": "/var/lib/docker",
+  "dns": ["8.8.8.8", "8.8.4.4"],
+  "dns-opts": [],
+  "dns-search": [],
+  "exec-opts": ["native.cgroupdriver=systemd"],
+  "experimental": false,
+  "features": {},
+  "storage-driver": "overlay2",
+
+  # Security Configurations
+  "icc": false,
+  "ip-forward": false,
+  "iptables": true,
+  "ip-masq": true,
+  "live-restore": true,
+  "log-driver": "json-file",
+  "log-level": "info",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  },
+
+  # User namespace remapping
+  "userns-remap": "default",
+
+  # Default ulimits
+  "default-ulimits": {
+    "nofile": {
+      "Hard": 64000,
+      "Soft": 64000
+    }
+  },
+
+  # Registry configuration with security
+  "registry-mirrors": [],
+  "insecure-registries": [],
+
+  # Disable legacy registry v1
+  "disable-legacy-registry": true,
+
+  # Metrics and monitoring
+  "metrics-addr": "127.0.0.1:9323",
+  "experimental": false,
+
+  # Swarm mode security (if using Swarm)
+  "cluster-store": "",
+  "cluster-store-opts": {},
+  "cluster-advertise": "",
+
+  # TLS configuration (recommended for production)
+  "tls": true,
+  "tlsverify": true,
+  "tlscacert": "/etc/docker/certs.d/ca.pem",
+  "tlscert": "/etc/docker/certs.d/server-cert.pem",
+  "tlskey": "/etc/docker/certs.d/server-key.pem",
+
+  # Additional security options
+  "no-new-privileges": true,
+  "seccomp-profile": "/etc/docker/seccomp.json",
+
+  # Resource constraints
+  "default-runtime": "runc",
+  "runtimes": {
+    "runc": {
+      "path": "runc"
+    }
+  },
+
+  # Container configuration defaults
+  "containerd": "/run/containerd/containerd.sock",
+
+  # Network configuration
+  "bridge": "docker0",
+  "fixed-cidr": "",
+  "fixed-cidr-v6": "",
+  "default-gateway": "",
+  "default-gateway-v6": "",
+  "bip": "",
+  "ip": "",
+  "ipv6": false,
+
+  # Storage configuration
+  "storage-opts": [
+    "overlay2.override_kernel_check=true"
+  ],
+
+  # Debug mode (disable in production)
+  "debug": false,
+
+  # Host configuration
+  "hosts": ["unix:///var/run/docker.sock", "tcp://127.0.0.1:2376"],
+
+  # Labels for organization
+  "labels": [
+    "security.hardened=true",
+    "version=1.0"
+  ]
+}
+
+# Additional Security Configurations (add to daemon.json as needed)
+
+# For Swarm mode:
+# "cluster-advertise": "eth0:2377",
+# "cluster-store": "consul://127.0.0.1:8500",
+# "cluster-store-opts": {
+#   "kv.cacertfile": "/etc/docker/consul/ca.pem",
+#   "kv.certfile": "/etc/docker/consul/cert.pem",
+#   "kv.keyfile": "/etc/docker/consul/key.pem"
+# }
+
+# For advanced networking:
+# "default-address-pools": [
+#   {"base": "172.30.0.0/16", "size": 24},
+#   {"base": "172.31.0.0/16", "size": 24}
+# ]
+
+# For GPU support (if needed):
+# "runtimes": {
+#   "nvidia": {
+#     "path": "nvidia-container-runtime",
+#     "runtimeArgs": []
+#   }
+# }
+
+# For custom seccomp profile:
+# "seccomp-profile": "/etc/docker/seccomp-custom.json"
+
+# For custom AppArmor profile:
+# "apparmor-profile": "docker-default"
+
+# Monitoring and logging:
+# "log-driver": "syslog",
+# "log-opts": {
+#   "syslog-address": "tcp://127.0.0.1:514",
+#   "syslog-facility": "daemon",
+#   "tag": "docker/{{.Name}}"
+# }

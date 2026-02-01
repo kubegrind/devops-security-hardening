@@ -1,0 +1,281 @@
+# Secure Docker Compose Template
+# Version: 1.0
+# Author: kubegrind
+# Description: Production-ready Docker Compose configuration with security best practices
+
+# This template demonstrates secure Docker Compose configurations
+# Customize services, networks, and volumes according to your application needs
+
+version: '3.8'
+
+services:
+  # Example web application service
+  web:
+    image: nginx:alpine
+    container_name: secure-web
+    restart: unless-stopped
+
+    # Security: Run as non-root user
+    user: "101:101"
+
+    # Security: Read-only root filesystem
+    read_only: true
+
+    # Security: Drop all capabilities and add only necessary ones
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+
+    # Security: No new privileges
+    security_opt:
+      - no-new-privileges:true
+
+    # Security: Custom seccomp profile
+    security_opt:
+      - seccomp:unconfined  # Replace with custom profile in production
+
+    # Security: Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+    # Security: Health checks
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+    # Networking
+    ports:
+      - "443:443"
+    networks:
+      - secure_network
+
+    # Volumes with proper permissions
+    volumes:
+      - ./configs/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./configs/nginx/ssl-config.conf:/etc/nginx/conf.d/ssl.conf:ro
+      - ./ssl/certs:/etc/ssl/certs:ro
+      - ./logs/nginx:/var/log/nginx
+      - nginx_cache:/var/cache/nginx
+
+    # Environment variables (use secrets for sensitive data)
+    environment:
+      - NGINX_WORKER_PROCESSES=auto
+      - NGINX_WORKER_CONNECTIONS=1024
+
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    # Dependencies
+    depends_on:
+      - app
+
+  # Example application service
+  app:
+    image: your-app:latest
+    container_name: secure-app
+    restart: unless-stopped
+
+    # Security: Non-root user
+    user: "1000:1000"
+
+    # Security: Read-only filesystem
+    read_only: true
+
+    # Security: Limited capabilities
+    cap_drop:
+      - ALL
+
+    # Security: No new privileges
+    security_opt:
+      - no-new-privileges:true
+
+    # Security: Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+    # Security: Health checks
+    healthcheck:
+      test: ["CMD", "python", "healthcheck.py"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+    # Networking (no external ports)
+    expose:
+      - "8000"
+    networks:
+      - secure_network
+
+    # Volumes
+    volumes:
+      - ./app:/app:ro
+      - app_data:/app/data
+      - app_logs:/app/logs
+
+    # Environment and secrets
+    env_file:
+      - .env
+    secrets:
+      - db_password
+      - api_key
+
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Example database service
+  database:
+    image: postgres:13-alpine
+    container_name: secure-db
+    restart: unless-stopped
+
+    # Security: Non-root user
+    user: "70:70"
+
+    # Security: Limited capabilities
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - SETGID
+      - SETUID
+
+    # Security: No new privileges
+    security_opt:
+      - no-new-privileges:true
+
+    # Security: Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.50'
+          memory: 512M
+        reservations:
+          cpus: '0.25'
+          memory: 256M
+
+    # Security: Health checks
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+    # Networking (internal only)
+    networks:
+      - secure_network
+
+    # Volumes
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./configs/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+    # Environment (use secrets)
+    environment:
+      POSTGRES_DB: myapp
+      POSTGRES_USER: appuser
+    secrets:
+      - db_password
+
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Custom networks for isolation
+networks:
+  secure_network:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+# Named volumes with proper permissions
+volumes:
+  nginx_cache:
+    driver: local
+  app_data:
+    driver: local
+  app_logs:
+    driver: local
+  db_data:
+    driver: local
+
+# Secrets management
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+  api_key:
+    file: ./secrets/api_key.txt
+
+# Additional Security Configurations
+
+# For multi-stage builds with security scanning:
+# services:
+#   scanner:
+#     image: aquasec/trivy:latest
+#     command: ["image", "--exit-code", "1", "--no-progress", "your-app:latest"]
+#     volumes:
+#       - /var/run/docker.sock:/var/run/docker.sock
+
+# For monitoring with Falco:
+# services:
+#   falco:
+#     image: falcosecurity/falco:latest
+#     privileged: true
+#     volumes:
+#       - /var/run/docker.sock:/host/var/run/docker.sock
+#       - /dev:/host/dev
+#       - /proc:/host/proc:ro
+#       - /boot:/host/boot:ro
+#       - /lib/modules:/host/lib/modules:ro
+#       - /usr:/host/usr:ro
+#       - ./configs/falco/falco.yaml:/etc/falco/falco.yaml
+
+# For log aggregation:
+# services:
+#   logstash:
+#     image: docker.elastic.co/logstash/logstash:7.10.0
+#     volumes:
+#       - ./configs/logstash/pipeline.conf:/usr/share/logstash/pipeline/pipeline.conf:ro
+#       - app_logs:/var/log/app:ro
+
+# Resource management examples:
+# deploy:
+#   mode: replicated
+#   replicas: 3
+#   placement:
+#     constraints:
+#       - node.role == worker
+#   restart_policy:
+#     condition: on-failure
+#     delay: 5s
+#     max_attempts: 3
+#     window: 120s
